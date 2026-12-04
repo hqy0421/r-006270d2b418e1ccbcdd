@@ -19,8 +19,9 @@ import { ExcursionReview } from "./src/field/ExcursionReview.tsx";
 import { JourneyView } from "./src/field/JourneyView.tsx";
 import { CareRegister } from "./src/field/CareRegister.tsx";
 import { ComparisonHistory } from "./src/field/ComparisonHistory.tsx";
+import { HandoverExchange } from "./src/field/HandoverExchange.tsx";
 
-const tabs = ["Capture", "Reinspect", "Transfer", "Conditions", "Tools"] as const;
+const tabs = ["Capture", "Reinspect", "Transfer", "Handover", "Conditions", "Tools"] as const;
 const tools = ["Photo library", "Comparison history", "Environment", "Excursions", "Custody register", "Journey", "Activity", "Rounds", "Care actions"] as const;
 
 function FieldBook({ session }: { session: Session }) {
@@ -47,6 +48,7 @@ function FieldBook({ session }: { session: Session }) {
         {tab === "Capture" && <Capture object={object} session={session} />}
         {tab === "Reinspect" && <Review object={object} book={book} />}
         {tab === "Transfer" && <Transfers object={object} book={book} session={session} />}
+        {tab === "Handover" && <HandoverExchange object={object} book={book} session={session} />}
         {tab === "Conditions" && <Conditions object={object} book={book} session={session} />}
         {tab === "Tools" && <View style={ui.stack}>
           <View style={ui.row} accessibilityLabel="Workbook tools">

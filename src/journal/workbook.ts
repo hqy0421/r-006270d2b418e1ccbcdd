@@ -10,6 +10,10 @@ import type { InspectionRound } from "../assessment/rounds.ts";
 import type { CareTask } from "../assessment/care-tasks.ts";
 import { applyCare } from "./care.ts";
 import type { CareCommand } from "./care.ts";
+import { parsePackageText } from "../exchange/model.ts";
+import type { DeviceIdentity, ExchangeLedger } from "../exchange/model.ts";
+import { reconcilePackage, resolveCandidate } from "../exchange/reconcile.ts";
+import type { ReconcileResult } from "../exchange/reconcile.ts";
 
 export type Workbook = {
   version: 1;
@@ -21,6 +25,7 @@ export type Workbook = {
   transfers: Transfer[];
   rounds?: InspectionRound[];
   care?: CareTask[];
+  exchange?: ExchangeLedger;
 };
 
 export type Command =
@@ -101,7 +106,9 @@ export function decode(raw: string): Workbook {
       || !Array.isArray(candidate.observations) || !Array.isArray(candidate.readings)
       || !Array.isArray(candidate.notes) || !Array.isArray(candidate.transfers)
       || (candidate.rounds !== undefined && !Array.isArray(candidate.rounds))
-      || (candidate.care !== undefined && !Array.isArray(candidate.care))) {
+      || (candidate.care !== undefined && !Array.isArray(candidate.care))
+      || (candidate.exchange !== undefined
+        && (candidate.exchange === null || typeof candidate.exchange !== "object"))) {
     throw new Error("The local workbook format is unavailable.");
   }
   return candidate as Workbook;
@@ -122,6 +129,31 @@ export async function openWorkbook(storage: Storage, seed: () => Workbook) {
     submit(command: Command): Promise<Workbook> {
       const result = queue.then(async () => {
         const next = applyCommand(book, command);
+        await storage.setItem(WORKBOOK_KEY, JSON.stringify(next));
+        book = next;
+        listeners.forEach(listener => listener());
+        return next;
+      });
+      queue = result.catch(() => undefined);
+      return result;
+    },
+    /** Parse, reconcile and persist an offline handover package from another device. */
+    importExchange(text: string, device: DeviceIdentity): Promise<ReconcileResult> {
+      const result = queue.then(async () => {
+        const pkg = parsePackageText(text);
+        const reconciled = reconcilePackage(book, pkg, device, Date.now());
+        await storage.setItem(WORKBOOK_KEY, JSON.stringify(reconciled.book));
+        book = reconciled.book;
+        listeners.forEach(listener => listener());
+        return reconciled;
+      });
+      queue = result.catch(() => undefined);
+      return result;
+    },
+    /** Confirm or dismiss an open sign-off candidate and persist the decision. */
+    resolveExchange(caseId: string, decision: "confirm" | "dismiss", device: DeviceIdentity): Promise<Workbook> {
+      const result = queue.then(async () => {
+        const next = resolveCandidate(book, caseId, decision, device, Date.now());
         await storage.setItem(WORKBOOK_KEY, JSON.stringify(next));
         book = next;
         listeners.forEach(listener => listener());
